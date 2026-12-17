@@ -1,0 +1,246 @@
+{
+  "uid": "payment-ledger-overview",
+  "title": "Payment Ledger & Reconciliation Engine",
+  "tags": ["fintech", "kafka", "postgres", "ledger"],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "5s",
+  "time": {
+    "from": "now-1h",
+    "to": "now"
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "row",
+      "title": "Row 1: Financial Integrity",
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 0 },
+      "collapsed": false
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Global Ledger Checksum (Must = 0.00)",
+      "datasource": { "type": "postgres", "uid": "postgres-ledger" },
+      "gridPos": { "h": 5, "w": 6, "x": 0, "y": 1 },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawSql": "SELECT COALESCE(SUM(signed_amount), 0)::numeric(18,2) AS checksum FROM ledger_entries;"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": " THB",
+          "decimals": 2,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "red", "value": null },
+              { "color": "green", "value": 0 },
+              { "color": "red", "value": 0.01 }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": { "colorMode": "background", "graphMode": "none", "reduceOptions": { "calcs": ["lastNotNull"] } }
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Total Gross Volume (THB)",
+      "datasource": { "type": "postgres", "uid": "postgres-ledger" },
+      "gridPos": { "h": 5, "w": 6, "x": 6, "y": 1 },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawSql": "SELECT COALESCE(SUM(amount), 0)::numeric(18,2) AS gross_volume FROM ledger_entries WHERE account_id = 'CUSTOMER_CLEARING' AND direction = 'DEBIT';"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": { "unit": "locale", "decimals": 2, "color": { "mode": "fixed", "fixedColor": "blue" } },
+        "overrides": []
+      },
+      "options": { "colorMode": "value", "graphMode": "none", "reduceOptions": { "calcs": ["lastNotNull"] } }
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Net Platform Fee 2% (THB)",
+      "datasource": { "type": "postgres", "uid": "postgres-ledger" },
+      "gridPos": { "h": 5, "w": 4, "x": 12, "y": 1 },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawSql": "SELECT COALESCE(SUM(-signed_amount), 0)::numeric(18,2) AS net_fee FROM ledger_entries WHERE account_id = 'PLATFORM_FEE';"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": { "unit": "locale", "decimals": 2, "color": { "mode": "fixed", "fixedColor": "green" } },
+        "overrides": []
+      },
+      "options": { "colorMode": "value", "graphMode": "none", "reduceOptions": { "calcs": ["lastNotNull"] } }
+    },
+    {
+      "id": 5,
+      "type": "stat",
+      "title": "Duplicates Blocked",
+      "datasource": { "type": "postgres", "uid": "postgres-ledger" },
+      "gridPos": { "h": 5, "w": 4, "x": 16, "y": 1 },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawSql": "SELECT COUNT(*)::bigint AS duplicates_blocked FROM duplicate_events;"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": { "unit": "short", "color": { "mode": "fixed", "fixedColor": "orange" } },
+        "overrides": []
+      },
+      "options": { "colorMode": "value", "graphMode": "none", "reduceOptions": { "calcs": ["lastNotNull"] } }
+    },
+    {
+      "id": 6,
+      "type": "stat",
+      "title": "DLQ Events Isolated",
+      "datasource": { "type": "postgres", "uid": "postgres-ledger" },
+      "gridPos": { "h": 5, "w": 4, "x": 20, "y": 1 },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawSql": "SELECT COUNT(*)::bigint AS dlq_count FROM dead_letter_events;"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": { "unit": "short", "color": { "mode": "fixed", "fixedColor": "red" } },
+        "overrides": []
+      },
+      "options": { "colorMode": "value", "graphMode": "none", "reduceOptions": { "calcs": ["lastNotNull"] } }
+    },
+    {
+      "id": 7,
+      "type": "row",
+      "title": "Row 2: Real-Time Throughput & Out-of-Order Operations",
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 6 },
+      "collapsed": false
+    },
+    {
+      "id": 8,
+      "type": "timeseries",
+      "title": "Posted TPS (PAID vs REFUNDED)",
+      "datasource": { "type": "postgres", "uid": "postgres-ledger" },
+      "gridPos": { "h": 8, "w": 15, "x": 0, "y": 7 },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "time_series",
+          "rawSql": "SELECT date_trunc('second', created_at) AS time, event_type AS metric, COUNT(*)::bigint AS value FROM ledger_transactions GROUP BY 1, 2 ORDER BY 1;"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": { "unit": "ops" },
+        "overrides": []
+      }
+    },
+    {
+      "id": 9,
+      "type": "stat",
+      "title": "Out-of-Order Pending Queue by Status",
+      "datasource": { "type": "postgres", "uid": "postgres-ledger" },
+      "gridPos": { "h": 8, "w": 9, "x": 15, "y": 7 },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawSql": "SELECT s.status, COALESCE(COUNT(p.event_id), 0)::bigint AS events FROM (VALUES ('PENDING'), ('RESOLVED'), ('REJECTED')) AS s(status) LEFT JOIN pending_events p ON p.status = s.status GROUP BY s.status ORDER BY s.status;"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": { "mode": "fixed", "fixedColor": "green" }
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "horizontal",
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "reduceOptions": { "values": true, "calcs": ["lastNotNull"], "fields": "/^events$/" }
+      }
+    },
+    {
+      "id": 10,
+      "type": "row",
+      "title": "Row 3: Reconciliation & Anomaly Audit",
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 15 },
+      "collapsed": false
+    },
+    {
+      "id": 11,
+      "type": "stat",
+      "title": "Latest Reconciliation Match Rate (%)",
+      "datasource": { "type": "postgres", "uid": "postgres-ledger" },
+      "gridPos": { "h": 8, "w": 5, "x": 0, "y": 16 },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawSql": "SELECT COALESCE(CASE WHEN mismatch_count = 0 AND matched_count > 0 THEN 100.00 ELSE LEAST(99.99, TRUNC(100.0 * matched_count / NULLIF(matched_count + mismatch_count, 0), 2)) END, 0) AS match_rate_pct FROM reconciliation_runs ORDER BY run_at DESC LIMIT 1;"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "decimals": 2,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "red", "value": null },
+              { "color": "yellow", "value": 99 },
+              { "color": "green", "value": 100 }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": { "colorMode": "background", "graphMode": "none", "reduceOptions": { "calcs": ["lastNotNull"] } }
+    },
+    {
+      "id": 12,
+      "type": "table",
+      "title": "Latest Reconciliation Discrepancies",
+      "datasource": { "type": "postgres", "uid": "postgres-ledger" },
+      "gridPos": { "h": 8, "w": 10, "x": 5, "y": 16 },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawSql": "SELECT payment_id, discrepancy_type, TO_CHAR(ledger_amount, 'FM999,999,999,990.00') AS \"ledger_amount (THB)\", TO_CHAR(bank_amount, 'FM999,999,999,990.00') AS \"bank_amount (THB)\", TO_CHAR(diff_amount, 'FM999,999,999,990.00') AS \"diff_amount (THB)\" FROM reconciliation_discrepancies WHERE run_id = (SELECT run_id FROM reconciliation_runs ORDER BY run_at DESC LIMIT 1) ORDER BY discrepancy_type, payment_id;"
+        }
+      ]
+    },
+    {
+      "id": 13,
+      "type": "table",
+      "title": "Recent Dead Letter Events (Audit Trail)",
+      "datasource": { "type": "postgres", "uid": "postgres-ledger" },
+      "gridPos": { "h": 8, "w": 9, "x": 15, "y": 16 },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawSql": "SELECT failed_at, kafka_partition, kafka_offset, error_reason, left(raw_payload, 100) AS payload_preview FROM dead_letter_events ORDER BY failed_at DESC LIMIT 20;"
+        }
+      ]
+    }
+  ]
+}
